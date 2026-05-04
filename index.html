@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget Pro Max</title>
+
+<style>
+body{margin:0;font-family:sans-serif;background:#0f172a;color:white;}
+.container{max-width:500px;margin:auto;padding:15px;}
+
+.header{
+background:linear-gradient(135deg,#22c55e,#16a34a);
+padding:20px;border-radius:20px;
+}
+
+.balance{font-size:26px;font-weight:bold;}
+
+.card{
+background:#1e293b;
+padding:15px;
+margin:12px 0;
+border-radius:18px;
+}
+
+input{
+width:100%;
+padding:10px;
+margin:5px 0;
+border:none;
+border-radius:10px;
+background:#334155;
+color:white;
+}
+
+button{
+padding:10px 14px;
+border:none;
+border-radius:12px;
+margin:5px;
+cursor:pointer;
+}
+
+.active{background:#22c55e;color:black;}
+
+.bar{height:10px;background:#1e293b;border-radius:10px;}
+.fill{height:10px;border-radius:10px;}
+.green{background:#22c55e;}
+.red{background:#ef4444;}
+
+canvas{width:100%;margin-top:10px;}
+
+.account-pill{
+padding:8px 14px;
+border-radius:20px;
+background:#334155;
+cursor:pointer;
+white-space:nowrap;
+}
+
+.account-active{
+background:#22c55e;
+color:black;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="header">
+  <div id="monthDisplay"></div>
+  <div id="accountDisplay"></div>
+  <div class="balance" id="balanceText"></div>
+</div>
+
+<!-- 月份 -->
+<div class="card">
+  <button onclick="changeMonth(-1)">⬅</button>
+  <button onclick="changeMonth(1)">➡</button>
+</div>
+
+<!-- 账本 -->
+<div class="card">
+  <h3> 账本</h3>
+  <div id="accountBar" style="display:flex;gap:10px;overflow:auto;"></div>
+  <input id="newAccount" placeholder="新账本名字">
+  <button onclick="addAccount()">添加账本</button>
+</div>
+
+<!-- 输入（优化版） -->
+<div class="card">
+
+  <input id="cat" placeholder="分类">
+  <input id="amt" type="number" placeholder="金额">
+
+  <div style="display:flex;gap:10px;margin-top:5px;">
+    <button id="btnExpense" onclick="setMode('expense')" style="flex:1;"> 支出</button>
+    <button id="btnIncome" onclick="setMode('income')" style="flex:1;">🟢 收入</button>
+  </div>
+
+  <button onclick="add()" style="width:100%;margin-top:10px;">
+    保存
+  </button>
+
+</div>
+
+<!-- 预算 -->
+<div class="card">
+  <h3> 预算（本月）</h3>
+  <input id="bname" placeholder="分类">
+  <input id="bamt" type="number" placeholder="预算">
+  <button onclick="addBudget()">添加预算</button>
+  <div id="budgets"></div>
+</div>
+
+<!-- 图表 -->
+<div class="card">
+  <canvas id="pie"></canvas>
+</div>
+
+<div id="list" class="card"></div>
+
+</div>
+
+<script>
+let month=new Date().toISOString().slice(0,7);
+let mode="expense";
+let currentAccount="主账户";
+
+let data=JSON.parse(localStorage.getItem("ultimate"))||{
+  accounts:{"主账户":{}}
+};
+
+function save(){
+localStorage.setItem("ultimate",JSON.stringify(data));
+}
+
+function getMonth(){
+if(!data.accounts[currentAccount][month]){
+data.accounts[currentAccount][month]={items:[],budgets:[]};
+}
+return data.accounts[currentAccount][month];
+}
+
+function addAccount(){
+let name=newAccount.value;
+if(!name)return;
+
+data.accounts[name]={};
+currentAccount=name;
+
+save();render();
+}
+
+function switchAcc(name){
+currentAccount=name;
+render();
+}
+
+function setMode(m){
+mode=m;
+btnExpense.classList.remove("active");
+btnIncome.classList.remove("active");
+if(m==="expense") btnExpense.classList.add("active");
+else btnIncome.classList.add("active");
+}
+
+function add(){
+let m=getMonth();
+let val=+amt.value;
+if(!val)return;
+
+m.items.push({
+cat:cat.value||"其他",
+amt:val,
+type:mode
+});
+
+amt.value="";
+save();
+render();
+}
+
+function addBudget(){
+let m=getMonth();
+let name=bname.value;
+let amtv=+bamt.value;
+if(!name||!amtv)return;
+
+let ex=m.budgets.find(b=>b.name===name);
+if(ex){ex.amt=amtv;}
+else{m.budgets.push({name,amt:amtv});}
+
+save();render();
+}
+
+function changeMonth(s){
+let d=new Date(month+"-01");
+d.setMonth(d.getMonth()+s);
+month=d.toISOString().slice(0,7);
+render();
+}
+
+function render(){
+accountDisplay.innerText="账本："+currentAccount;
+monthDisplay.innerText=" "+month;
+
+// 账本UI
+let accHTML="";
+for(let k in data.accounts){
+accHTML+=`
+<div onclick="switchAcc('${k}')" 
+class="account-pill ${k===currentAccount?"account-active":""}">
+${k}
+</div>`;
+}
+accountBar.innerHTML=accHTML;
+
+let m=getMonth();
+
+let balance=0,map={},html="";
+
+m.items.forEach(i=>{
+if(i.type==="expense"){
+balance-=i.amt;
+map[i.cat]=(map[i.cat]||0)+i.amt;
+html+=`<div> ${i.cat} RM${i.amt}</div>`;
+}else{
+balance+=i.amt;
+html+=`<div>🟢 ${i.cat} +RM${i.amt}</div>`;
+}
+});
+
+balanceText.innerText="余额 RM "+balance;
+list.innerHTML=html||"没有记录";
+
+// 预算
+let bhtml="";
+m.budgets.forEach(b=>{
+let used=map[b.name]||0;
+let percent=Math.min((used/b.amt)*100,100);
+let remain=b.amt-used;
+let over=used>b.amt;
+
+bhtml+=`
+<div style="background:#334155;padding:12px;border-radius:15px;margin:10px 0;">
+<div style="display:flex;justify-content:space-between;">
+<b>${b.name}</b>
+<span>${over?" 超 RM "+(used-b.amt):"剩 RM "+remain}</span>
+</div>
+<div>RM ${used} / ${b.amt}</div>
+<div class="bar">
+<div class="fill ${over?"red":"green"}" style="width:${percent}%"></div>
+</div>
+</div>`;
+});
+budgets.innerHTML=bhtml||"没有预算";
+
+draw(map);
+}
+
+function draw(map){
+let c=document.getElementById("pie");
+let ctx=c.getContext("2d");
+ctx.clearRect(0,0,300,300);
+
+let total=Object.values(map).reduce((a,b)=>a+b,0);
+let start=0;
+
+for(let k in map){
+let val=map[k];
+let angle=(val/total)*Math.PI*2;
+
+ctx.beginPath();
+ctx.moveTo(150,150);
+ctx.arc(150,150,100,start,start+angle);
+ctx.fillStyle="#"+Math.floor(Math.random()*16777215).toString(16);
+ctx.fill();
+
+start+=angle;
+}
+}
+
+render();
+</script>
+
+</body>
+</html>
